@@ -1,0 +1,138 @@
+
+name: Application CI/CD
+
+on:
+  pull_request:
+    branches: [develop]
+
+  push:
+    branches: [develop, release]
+    tags: ["v*.*.*"]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: gists-api
+
+jobs:
+
+  # ==================================================
+  # PR: Validate application code
+  # ==================================================
+  pr-validation:
+    name: PR - Validate Application
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Unit tests
+        run: |
+          python -m pytest tests/ -v
+
+  # ==================================================
+  # Build: Trusted pushes and manual execution
+  # ==================================================
+  build:
+    name: Build and Validate Docker Image
+
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/develop' ||
+       github.ref == 'refs/heads/release' ||
+       startsWith(github.ref, 'refs/tags/v')))
+
+    runs-on: [self-hosted, linux, x64, gists-ci]
+
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+
+      - name: Inspect runner environment
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          echo "Operating System:"
+          uname -a
+
+          echo "Python:"
+          python3 --version
+
+          echo "Docker:"
+          docker version
+
+          echo "kubectl:"
+          kubectl version --client
+
+      - name: Install application dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -r requirements.txt pytest
+
+      - name: Unit tests
+        run: |
+          .venv/bin/python -m pytest tests/ -v
+
+      - name: Set image metadata
+        id: meta
+        run: |
+          echo "image_tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --file Dockerfile \
+            --tag "${APP_NAME}:${{ steps.meta.outputs.image_tag }}" .
+
+      - name: Validate image starts
+        run: |
+          IMAGE="${APP_NAME}:${{ steps.meta.outputs.image_tag }}"
+
+          docker run -d \
+            --name app-validation \
+            --network minikube \
+            --network-alias app-validation \
+            "$IMAGE"
+
+          cleanup() {
+            docker logs app-validation || true
+            docker rm -f app-validation || true
+          }
+
+          trap cleanup EXIT
+
+          for i in $(seq 1 30); do
+            if curl --fail \
+              http://app-validation:8080/health; then
+              echo "Application health check passed"
+              exit 0
+            fi
+
+            echo "Waiting for application to become healthy..."
+            sleep 2
+          done
+
+          echo "Application health check failed"
+          exit 1
+
