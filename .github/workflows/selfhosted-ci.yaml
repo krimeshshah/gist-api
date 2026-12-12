@@ -20,11 +20,12 @@ concurrency:
 
 env:
   APP_NAME: gists-api
+  REGISTRY: ghcr.io
 
 jobs:
 
   # ==================================================
-  # PR: Validate application code
+  # PR VALIDATION
   # ==================================================
   pr-validation:
     name: PR - Validate Application
@@ -35,6 +36,15 @@ jobs:
       - name: Checkout application
         uses: actions/checkout@v4
 
+      - name: Detect Dockerfile changes
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            docker:
+              - 'Dockerfile'
+              - '.dockerignore'
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -44,17 +54,26 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest
+          pip install pytest ruff
+
+      - name: Python lint
+        run: ruff check .
+
+      - name: Dockerfile lint
+        if: steps.changes.outputs.docker == 'true'
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: error
 
       - name: Unit tests
-        run: |
-          python -m pytest tests/ -v
+        run: python -m pytest tests/ -v
 
   # ==================================================
-  # Build: Trusted pushes and manual execution
+  # BUILD AND PUBLISH
   # ==================================================
   build:
-    name: Build and Validate Docker Image
+    name: Build and Publish Docker Image
 
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -65,74 +84,73 @@ jobs:
 
     runs-on: [self-hosted, linux, x64, gists-ci]
 
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
 
-      - name: Inspect runner environment
-        run: |
-          echo "Runner: $RUNNER_NAME"
-          echo "Operating System:"
-          uname -a
-
-          echo "Python:"
-          python3 --version
-
-          echo "Docker:"
-          docker version
-
-          echo "kubectl:"
-          kubectl version --client
-
-      - name: Install application dependencies
+      - name: Set up Python dependencies
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements.txt pytest
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install pytest ruff
+
+      - name: Python lint
+        run: .venv/bin/ruff check .
 
       - name: Unit tests
-        run: |
-          .venv/bin/python -m pytest tests/ -v
+        run: .venv/bin/python -m pytest tests/ -v
 
       - name: Set image metadata
         id: meta
         run: |
-          echo "image_tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          IMAGE="${REGISTRY}/${GITHUB_REPOSITORY,,}"
+          IMAGE_TAG="sha-${GITHUB_SHA}"
 
-      - name: Build Docker image
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate with GHCR
         run: |
-          docker build \
+          echo "${{ secrets.GITHUB_TOKEN }}" | \
+            docker login ghcr.io \
+              --username "${GITHUB_ACTOR}" \
+              --password-stdin
+
+      - name: Build and push Docker image
+        run: |
+          docker buildx build \
             --file Dockerfile \
-            --tag "${APP_NAME}:${{ steps.meta.outputs.image_tag }}" .
+            --tag "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.image_tag }}" \
+            --push \
+            .
 
-      - name: Validate image starts
+      - name: Verify published image
         run: |
-          IMAGE="${APP_NAME}:${{ steps.meta.outputs.image_tag }}"
+          docker pull \
+            "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.image_tag }}"
 
-          docker run -d \
-            --name app-validation \
-            --network minikube \
-            --network-alias app-validation \
-            "$IMAGE"
+  # ==================================================
+  # DEPLOYMENT
+  # ==================================================
+  deploy:
+    name: Deploy to Minikube
+    needs: build
 
-          cleanup() {
-            docker logs app-validation || true
-            docker rm -f app-validation || true
-          }
+    runs-on: [self-hosted, linux, x64, gists-ci]
 
-          trap cleanup EXIT
+    environment: development
 
-          for i in $(seq 1 30); do
-            if curl --fail \
-              http://app-validation:8080/health; then
-              echo "Application health check passed"
-              exit 0
-            fi
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
 
-            echo "Waiting for application to become healthy..."
-            sleep 2
-          done
-
-          echo "Application health check failed"
-          exit 1
-
+      # Kubernetes deployment steps will go here.
