@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gists-api
+  namespace: gist-api
+  labels:
+    app: gists-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gists-api
+  template:
+    metadata:
+      labels:
+        app: gists-api
+    spec:
+      containers:
+        - name: gists-api
+          # Placeholder: the GitHub Actions deploy job will set
+          # the exact image built and pushed by the build job.
+          image: ghcr.io/krimeshshah/gist-api:sha-a598a5436331404ffcd50986578128482157473d@sha256:28616e3fba5f2f1eb5923df31309753dd222e8fe883437cf70b97e6380c383d9
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
