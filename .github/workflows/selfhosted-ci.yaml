@@ -91,6 +91,7 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
       image_tag: ${{ steps.meta.outputs.image_tag }}
+      image_digest: ${{ steps.build.outputs.image_digest }}
 
     steps:
       - name: Checkout application
@@ -109,11 +110,12 @@ jobs:
       - name: Unit tests
         run: .venv/bin/python -m pytest tests/ -v
 
+      
       - name: Set image metadata
         id: meta
         run: |
           IMAGE="${REGISTRY}/${GITHUB_REPOSITORY,,}"
-          IMAGE_TAG="sha-${GITHUB_SHA}"
+          IMAGE_TAG="sha-${GITHUB_SHA::7}"
 
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
           echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
@@ -125,13 +127,27 @@ jobs:
               --username "${GITHUB_ACTOR}" \
               --password-stdin
 
+      
       - name: Build and push Docker image
+        id: build
         run: |
           docker buildx build \
             --file Dockerfile \
             --tag "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.image_tag }}" \
+            --metadata-file /tmp/build-metadata.json \
             --push \
             .
+
+          IMAGE_DIGEST=$(jq -r '."containerimage.digest"' /tmp/build-metadata.json)
+
+          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+          echo "Published image:"
+          echo "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.image_tag }}"
+
+          echo "Published digest:"
+          echo "${IMAGE_DIGEST}"
+
 
       - name: Verify published image
         run: |
@@ -152,5 +168,44 @@ jobs:
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
+
+      - name: Verify Kubernetes connectivity
+        run: |
+          kubectl auth whoami
+          kubectl get nodes
+          kubectl get namespace gist-api
+
+      - name: Set deployment image
+        run: |
+          IMAGE="${{ needs.build.outputs.image }}"
+          IMAGE_DIGEST="${{ needs.build.outputs.image_digest }}"
+
+          if [ -z "$IMAGE" ] || [ -z "$IMAGE_DIGEST" ]; then
+            echo "Image or image digest is missing."
+            exit 1
+          fi
+
+          IMAGE_REF="${IMAGE}@${IMAGE_DIGEST}"
+
+          echo "Deploying: ${IMAGE_REF}"
+
+          sed "s|ghcr.io/krimeshshah/gist-api:placeholder|${IMAGE_REF}|g" \
+            k8s/deployment.yaml | kubectl apply -f -
+
+      - name: Apply Kubernetes Service
+        run: |
+          kubectl apply -f k8s/service.yaml
+
+      - name: Wait for deployment rollout
+        run: |
+          kubectl rollout status deployment/gists-api \
+            -n gist-api \
+            --timeout=180s
+
+      - name: Verify deployment
+        run: |
+          kubectl get deployment gists-api -n gist-api
+          kubectl get pods -n gist-api
+          kubectl get service gists-api -n gist-api
 
       # Kubernetes deployment steps will go here.
