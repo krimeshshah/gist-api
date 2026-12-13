@@ -1,7 +1,6 @@
-from fastapi.testclient import TestClient
-
-from app.main import app
 from app.github_client import GitHubNotFound, GitHubRateLimited, GitHubUnavailable
+from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
