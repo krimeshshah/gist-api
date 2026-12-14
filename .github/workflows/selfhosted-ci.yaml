@@ -122,7 +122,7 @@ jobs:
 
       - name: Authenticate with GHCR
         env: 
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOK EN}}
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
         run: |
           echo "$GITHUB_TOKEN" | \
             docker login ghcr.io \
