@@ -1,7 +1,6 @@
 # GitHub Actions Self-Hosted Runner and Minikube Authentication Setup
 
 ## 1. Overview
-
 This setup uses a Docker-based GitHub Actions self-hosted runner running inside WSL2. The runner connects to a local Minikube Kubernetes cluster through Docker networking.
 
 GitHub Actions uses a dedicated Kubernetes ServiceAccount to authenticate with Minikube. Its permissions are restricted through Kubernetes RBAC.
@@ -301,3 +300,34 @@ Therefore, the deployment job can execute `kubectl` commands directly. We do not
 - Protect the runner host and Docker socket because Docker socket access provides substantial control over the Docker host.
 
 **Result:** GitHub Actions can execute Kubernetes deployment commands through the self-hosted runner, authenticated as the dedicated `github-runner-deployer` ServiceAccount.
+
+
+
+docker compose config --quiet
+docker compose config --services
+
+# Validate mounted resources before registration
+docker compose run --rm --no-deps \
+  --entrypoint /bin/bash runner \
+  -c 'id && \
+      ls -l /var/run/docker.sock && \
+      ls -l /var/run/kube && \
+      kubectl auth whoami'
+
+# verify Docker CLI Access
+docker compose run --rm --no-deps \
+  --entrypoint /bin/bash runner \
+  -c 'id && docker version'
+
+# Docker compose build
+ 
+DOCKER_BUILDKIT=1 docker compose build --progress=plain
+
+docker compose up -d --force-recreate
+docker compose ps
+docker compose ps -a
+docker compose logs -f
+docker compose logs --tail=100 runner 
+
+## if change in .env 
+docker compose up -d --force-recreate

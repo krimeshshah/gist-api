@@ -176,6 +176,8 @@ jobs:
           kubectl auth whoami
           kubectl auth can-i create deployments -n gist-api
           kubectl auth can-i patch deployments -n gist-api
+          kubectl auth can-i get nodes
+          kubectl auth can-i get namespace
           kubectl auth can-i create services -n gist-api
 
       - name: Set deployment image
