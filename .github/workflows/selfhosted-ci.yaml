@@ -172,6 +172,10 @@ jobs:
       - name: Verify Kubernetes connectivity
         run: |
           kubectl auth whoami
+          kubectl auth can-i create deployments -n gist-api
+          kubectl auth can-i patch deployments -n gist-api
+          kubectl auth can-i create services -n gist-api
+          kubectl auth can-i get pods -n gist-api
           kubectl get nodes
           kubectl get namespace gist-api
 
