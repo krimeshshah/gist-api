@@ -184,18 +184,21 @@ jobs:
         run: |
           IMAGE="${{ needs.build.outputs.image }}"
           IMAGE_DIGEST="${{ needs.build.outputs.image_digest }}"
+          IMAGE_TAG="${{ needs.build.outputs.image_tag }}"
 
-          if [ -z "$IMAGE" ] || [ -z "$IMAGE_DIGEST" ]; then
-            echo "Image or image digest is missing."
+          if [ -z "$IMAGE" ] || [ -z "$IMAGE_DIGEST" ] || [ -z "$IMAGE_TAG" ]; then
+            echo "One or more required image variables are missing."
             exit 1
           fi
 
-          IMAGE_REF="${IMAGE}@${IMAGE_DIGEST}"
+          IMAGE_REF="${IMAGE}:${IMAGE_TAG}"
 
           echo "Deploying: ${IMAGE_REF}"
 
-          sed "s|ghcr.io/krimeshshah/gist-api:placeholder|${IMAGE_REF}|g" \
-            k8s/deployment.yaml | kubectl apply -f -
+          yq -i '(.spec.template.spec.containers[] |
+            select(.name == "gists-api").image) = strenv(IMAGE_REF)' k8s/deployment.yaml
+
+          kubectl apply -f k8s/deployment.yaml
 
       - name: Apply Kubernetes Service
         run: |
