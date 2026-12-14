@@ -121,8 +121,10 @@ jobs:
           echo "image_tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Authenticate with GHCR
+        env: 
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOK EN}}
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | \
+          echo "$GITHUB_TOKEN" | \
             docker login ghcr.io \
               --username "${GITHUB_ACTOR}" \
               --password-stdin
