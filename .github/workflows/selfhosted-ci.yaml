@@ -171,6 +171,14 @@ jobs:
       - name: Checkout application
         uses: actions/checkout@v4
 
+      - name: Install yq binary
+        run: |
+          curl -fsSL https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -o /usr/local/bin/yq
+          chmod +x /usr/local/bin/yq
+
+      - name: Check yq version
+        run: yq --version
+
       - name: Verify Kubernetes connectivity
         run: |
           kubectl auth whoami
