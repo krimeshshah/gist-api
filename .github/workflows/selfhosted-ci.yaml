@@ -224,7 +224,7 @@ jobs:
       - name: Wait for deployment rollout
         run: |
           kubectl rollout status deployment/gists-api \
-            -n gist-api \
+            -n test-gist \
             --timeout=180s
 
       - name: Verify deployment
