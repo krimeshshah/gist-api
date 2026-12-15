@@ -36,7 +36,7 @@ spec:
               path: /health
               port: http
             initialDelaySeconds: 15
-            periodSeconds: 20
+            periodSeconds: 25
           resources:
             requests:
               cpu: 100m
