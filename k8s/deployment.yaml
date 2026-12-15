@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: gists-api
-  namespace: gist-api
+  namespace: test-gist
   labels:
     app: gists-api
 spec:
