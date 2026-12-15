@@ -192,8 +192,8 @@ jobs:
 
       - name: Set deployment image
         env:
-          IMAGE=${{ needs.build.outputs.image }}
-          IMAGE_TAG=${{ needs.build.outputs.image_tag }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
         run: |
 
           set -euo pipefail
