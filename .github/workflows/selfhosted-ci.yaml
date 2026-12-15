@@ -229,8 +229,8 @@ jobs:
 
       - name: Verify deployment
         run: |
-          kubectl get deployment gists-api -n gist-api
-          kubectl get pods -n gist-api
-          kubectl get service gists-api -n gist-api
+          kubectl get deployment gists-api -n test-gist
+          kubectl get pods -n test-gist
+          kubectl get service gists-api -n test-gist
 
       # Kubernetes deployment steps will go here.
