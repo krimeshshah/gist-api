@@ -199,6 +199,7 @@ jobs:
           set -euo pipefail
 
           IMAGE_REF="${IMAGE}:${IMAGE_TAG}"
+          export IMAGE_REF
 
           echo "Deploying: ${IMAGE_REF}"
 
@@ -208,6 +209,8 @@ jobs:
 
           echo "Updated image:"
           yq '.spec.template.spec.containers[0].image' k8s/deployment.yaml
+
+          test "$(yq -r '.spec.template.spec.containers[0].image' k8s/deployment.yaml)" = "$IMAGE_REF"
 
           kubectl apply -f k8s/deployment.yaml
 
